@@ -1,39 +1,32 @@
-import os
-from datetime import date, timedelta
-from dotenv import load_dotenv
-from WbOrdersConfig import WbOrdersConfig
-from WbClient import WbOrdersClient
-from backend.writeCsv import save_orders_to_csv
+from pathlib import Path
+
+from config import load_settings
+from csv_database import read_orders_from_csv, save_orders_to_csv
+from WbClient import WbOrdersClient, WbOrdersConfig
+from utils import get_yesterday
 
 
 def main() -> None:
-    load_dotenv()
+    settings = load_settings()
 
-    token = os.getenv("WB_TOKEN")
-    base_url = os.getenv(
-        "WB_BASE_URL",
-        "https://statistics-api.wildberries.ru",
+    date_from = get_yesterday()
+
+    wb_config = WbOrdersConfig(
+        token=settings.wb_token,
+        base_url=settings.wb_base_url,
     )
 
-    if not token:
-        raise ValueError("Не задан WB_TOKEN")
-
-    config = WbOrdersConfig(
-        token=token,
-        base_url=base_url,
-    )
-
-    date_from = str(date.today() - timedelta(days=1))
-
-    with WbOrdersClient(config) as wb:
+    with WbOrdersClient(wb_config) as wb:
         orders = wb.get_orders(date_from=date_from, flag=1)
 
-    file_name = f"orders.csv"
+    csv_path = Path(settings.reports_dir) / f"orders_{date_from}.csv"
 
     save_orders_to_csv(
         orders=orders,
-        file_path=file_name,
+        file_path=csv_path,
     )
+
+    orders_from_csv = read_orders_from_csv(csv_path)
 
 
 if __name__ == "__main__":

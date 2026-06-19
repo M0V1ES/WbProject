@@ -1,9 +1,26 @@
-from datetime import datetime
-from typing import Any
-import httpx
 import time
+from dataclasses import dataclass
+from typing import Any
 
-from backend.WbOrdersConfig import WbOrdersConfig
+import httpx
+
+from utils import format_date_for_csv
+
+
+@dataclass()
+class WbOrdersConfig:
+    """Настройки клиента WbAPI.
+    Attributes:
+        token:Токен для WbAPI.
+        base_url:Ссылка для запроса.
+        timeout:Время до ошибки.
+        max_retries:Количество попыток.
+    """
+
+    token: str
+    base_url: str
+    timeout: int = 30
+    max_retries: int = 3
 
 
 class WbApiError(Exception):
@@ -11,6 +28,8 @@ class WbApiError(Exception):
 
 
 class WbOrdersClient:
+    """Клиент для получения заказов из WbAPI."""
+
     ORDERS_PATH = "/api/v1/supplier/orders"
 
     def __init__(self, config: WbOrdersConfig):
@@ -26,19 +45,37 @@ class WbOrdersClient:
         )
 
     def __enter__(self):
+        """Вход для контекстного менеджера."""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, exc_type, exc_value, traceback):
+        """Выход для контекстного менеджера."""
         self.close()
 
-    def close(self):
+    def close(self) -> None:
+        """Закрыть HTTP-клиент при выходе из контекстного менеджера."""
         self.client.close()
 
     def get_orders(
         self,
         date_from: str,
-        flag: int = 0,
+        flag: int = 1,
     ) -> list[dict[str, Any]]:
+        """
+        Получает заказы из WbAPI и возвращает их в формате для CSV.
+
+        Args:
+            date_from: Дата начала периода.
+            flag: Режим получения заказов по правилам WbAPI.
+
+        Returns:
+            date:Дата формата(дд-мм-гггг).
+            supplierArticle:Артикул продавца.
+            subject:Предметы.
+            is_canceled:Статус(Отмена или нет).
+            priceWithDisc:Цена после всех скидок с WB кошельком.
+        """
+
         orders = self._get(
             self.ORDERS_PATH,
             params={
@@ -50,28 +87,36 @@ class WbOrdersClient:
         return [self._format_order(order) for order in orders]
 
     def _format_order(self, order: dict[str, Any]) -> dict[str, Any]:
+        """Преобразует в формат итогового CSV.
+         Args:
+             order:Ответ WbAPI.
+        Returns:
+            Словарь с датой, артикулом, предметом, статусом отмены и суммой.
+        """
+
         return {
-            "date": self._format_date_for_csv(order.get("date")),
+            "date": format_date_for_csv(order.get("date")),
             "supplierArticle": order.get("supplierArticle"),
             "subject": order.get("subject"),
             "is_canceled": order.get("isCancel"),
             "priceWithDisc": order.get("priceWithDisc"),
         }
 
-    def _format_date_for_csv(self, date_value: str | None) -> str | None:
-        if not date_value:
-            return None
-
-        date_part = date_value[:10]
-        parsed_date = datetime.strptime(date_part, "%Y-%m-%d").date()
-
-        return parsed_date.strftime("%d-%m-%Y")
-
     def _get(
         self,
         path: str,
         params: dict[str, Any] | None = None,
     ) -> Any:
+        """
+        Выполняет GET-запрос к WbAPI с повторами при временных ошибках.
+        Args:
+            path: Путь API-ручки.
+            params: Query-параметры запроса.
+        Returns:
+            JSON-ответ WbAPI.
+        Raises:
+            WbApiError: Если WbAPI вернул ошибку или запрос не удался после повторов.
+        """
         for attempt in range(self.config.max_retries + 1):
             response = self.client.get(
                 path,
@@ -97,6 +142,13 @@ class WbOrdersClient:
         raise WbApiError("WB API request failed after retries")
 
     def _get_retry_after(self, response: httpx.Response) -> int:
+        """
+        Получает время ожидания перед повтором запроса.
+        Args:
+            response: Ответ WbAPI с кодом 429.
+        Returns:
+            Количество секунд ожидания.
+        """
         value = (
             response.headers.get("X-Ratelimit-Retry")
             or response.headers.get("Retry-After")
