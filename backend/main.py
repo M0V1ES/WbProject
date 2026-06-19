@@ -1,7 +1,8 @@
 import os
 from datetime import date, timedelta
 from dotenv import load_dotenv
-from WbOrdersConfig import WbOrdersConfig, WbOrdersClient
+from WbOrdersConfig import WbOrdersConfig
+from WbClient import WbOrdersClient
 from backend.writeCsv import save_orders_to_csv
 
 

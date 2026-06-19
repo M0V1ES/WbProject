@@ -19,3 +19,9 @@ def save_orders_to_csv(
 
         writer.writeheader()
         writer.writerows(orders)
+
+
+def read_orders_from_csv(file_path: str) -> list[dict[str, Any]]:
+    with open(file_path, mode="r", encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        return list(reader)
