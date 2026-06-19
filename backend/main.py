@@ -2,6 +2,7 @@ from pathlib import Path
 
 from analytics import get_top_articles_by_orders
 from backend.analytics import build_top_articles_message
+from backend.telegram_notifier import TelegramNotifier
 from config import load_settings
 from csv_database import read_orders_from_csv, save_orders_to_csv
 from WbClient import WbOrdersClient, WbOrdersConfig
@@ -30,7 +31,12 @@ def main() -> None:
 
     orders_from_csv = read_orders_from_csv(csv_path)
     top_articles = get_top_articles_by_orders(orders_from_csv)
-    print(build_top_articles_message(top_articles))
+    message = build_top_articles_message(top_articles)
+    telegram = TelegramNotifier(
+        bot_token=settings.telegram_bot_token,
+        chat_id=settings.telegram_chat_id,
+    )
+    telegram.send_message(message)
 
 
 if __name__ == "__main__":
