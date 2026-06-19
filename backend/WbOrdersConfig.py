@@ -6,8 +6,8 @@ import httpx
 
 @dataclass
 class WbOrdersConfig:
-    token: str
-    baseUrl: str
+    token: str | None
+    base_url: str | None
     timeout: int = 30
     max_retries: int = 3
 
@@ -17,15 +17,18 @@ class WbApiError(Exception):
 
 
 class WbOrdersClient:
-    PATH = "/api/v1/supplier/orders"
+    ORDERS_PATH = "/api/v1/supplier/orders"
 
     def __init__(self, config: WbOrdersConfig):
         self.config = config
 
         self.client = httpx.Client(
-            base_url=config.baseUrl,
-            timeout=config.timeout,
-            headers={"Authorization": f"Bearer {config.token}"},
+            base_url=self.config.base_url,
+            timeout=self.config.timeout,
+            headers={
+                "Authorization": self.config.token,
+                "Accept": "application/json",
+            },
         )
 
     def __enter__(self):
@@ -37,39 +40,66 @@ class WbOrdersClient:
     def close(self):
         self.client.close()
 
-    def get_orders(self, date_from: str, flag: int = 1) -> list[dict[str, Any]]:
-        return self._get(
-            self.PATH,
+    def get_orders(
+        self,
+        date_from: str,
+        flag: int = 0,
+    ) -> list[dict[str, Any]]:
+        orders = self._get(
+            self.ORDERS_PATH,
             params={
                 "dateFrom": date_from,
                 "flag": flag,
             },
         )
 
-    def _get(self, path: str, params: dict) -> list[dict[str, Any]]:
+        return [self._format_order(order) for order in orders]
+
+    def _format_order(self, order: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "date": order.get("date"),
+            "supplierArticle": order.get("supplierArticle"),
+            "subject": order.get("subject"),
+            "is_canceled": order.get("isCancel"),
+            "priceWithDisc": order.get("priceWithDisc"),
+        }
+
+    def _get(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
         for attempt in range(self.config.max_retries + 1):
-            response = self.client.get(path, params=params)
+            response = self.client.get(
+                path,
+                params=params,
+            )
+
             if response.status_code == 429 and attempt < self.config.max_retries:
                 wait_seconds = self._get_retry_after(response)
                 time.sleep(wait_seconds)
                 continue
+
             if response.status_code >= 500 and attempt < self.config.max_retries:
                 time.sleep(2**attempt)
                 continue
+
             if response.is_error:
                 raise WbApiError(
-                    f"Wb API Ошибка {response.status_code}: {response.text}"
+                    f"WB API error {response.status_code}: {response.text}"
                 )
-            return response.json()
-        raise WbApiError("Wb API Вернул ошибку спутя несколько попыток")
 
-    @staticmethod
-    def _get_retry_after(response: httpx.Response) -> int:
+            return response.json()
+
+        raise WbApiError("WB API request failed after retries")
+
+    def _get_retry_after(self, response: httpx.Response) -> int:
         value = (
             response.headers.get("X-Ratelimit-Retry")
             or response.headers.get("Retry-After")
-            or 60
+            or "60"
         )
+
         try:
             return int(value)
         except ValueError:
