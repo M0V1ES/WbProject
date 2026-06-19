@@ -1,5 +1,6 @@
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 import httpx
 
@@ -57,12 +58,21 @@ class WbOrdersClient:
 
     def _format_order(self, order: dict[str, Any]) -> dict[str, Any]:
         return {
-            "date": order.get("date"),
+            "date": self._format_date_for_csv(order.get("date")),
             "supplierArticle": order.get("supplierArticle"),
             "subject": order.get("subject"),
             "is_canceled": order.get("isCancel"),
             "priceWithDisc": order.get("priceWithDisc"),
         }
+
+    def _format_date_for_csv(self, date_value: str | None) -> str | None:
+        if not date_value:
+            return None
+
+        date_part = date_value[:10]
+        parsed_date = datetime.strptime(date_part, "%Y-%m-%d").date()
+
+        return parsed_date.strftime("%d-%m-%Y")
 
     def _get(
         self,
