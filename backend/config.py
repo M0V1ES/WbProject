@@ -12,11 +12,15 @@ class Settings:
         wb_token: Токен для доступа к WbAPI.
         wb_base_url: Базовый URL WbAPI.
         reports_dir: Папка для сохранения CSV-отчетов.
+        telegram_bot_token: Токен для телеграм бота
+        telegram_chat_id: Уникальный идентификатор чата в телеграм
     """
 
     wb_token: str
     wb_base_url: str
     reports_dir: str
+    telegram_bot_token: str
+    telegram_chat_id: str
 
 
 def load_settings() -> Settings:
@@ -39,4 +43,6 @@ def load_settings() -> Settings:
         wb_token=wb_token,
         wb_base_url=os.getenv("WB_BASE_URL", "https://statistics-api.wildberries.ru"),
         reports_dir=os.getenv("REPORTS_DIR", "reports"),
+        telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN"),
+        telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID"),
     )
