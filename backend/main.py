@@ -27,7 +27,7 @@ def main() -> None:
     with WbOrdersClient(config) as wb:
         orders = wb.get_orders(date_from=date_from, flag=1)
 
-    file_name = f"orders_{date_from}.csv"
+    file_name = f"orders.csv"
 
     save_orders_to_csv(
         orders=orders,
